@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Simulação Evolutiva - CPM</title>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython.min.js"></script>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/brython@3.11.0/brython_modules.js"></script>
+    <style>
+        body { 
+            margin: 0; 
+            background-color: #141414; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            font-family: Arial, sans-serif; 
+            color: white; 
+        }
+        canvas { 
+            border: 4px solid #333; 
+            background-color: #f5f5f5; 
+            margin-top: 10px; 
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+        .header { text-align: center; margin-top: 15px; }
+    </style>
+</head>
+<body onload="brython(1)">
+
+    <div class="header">
+        <h1 style="margin:0; font-size: 32px;">Forças Evolutivas e Sorte Genética</h1>
+        <p style="margin:5px; color: #aaa; font-size: 18px;">Colégio Tiradentes - CPM | Criado por Roberta Jamylle</p>
+    </div>
+
+    <canvas id="gameCanvas" width="1550" height="930"></canvas>
+
+    <script type="python">
+from browser import window, document, timer
+import random
+import math
+
+canvas = document["gameCanvas"]
+ctx = canvas.getContext("2d")
+
+LARGURA = 1550
+ALTURA = 930
+
+# Cores do Pygame adaptadas para a Web
+BRANCO = "#F5F5F5"
+PRETO = "#141414"
+VERDE = "#5AA05A"
+AZUL = "#5A8CFF"
+VERMELHO = "#FF5A5A"
+CINZA = "#E1E1E1"
+LARANJA = "#FF8C3C"
+AMARELO = "#FFDC46"
+
+POPULACAO_INICIAL = 100
+geracao = 0
+DERIVA_AUTOMATICA = False
+
+historico_azul = []
+historico_vermelho = []
+
+tempestade_ativa = False
+incendio_ativo = False
+seca_ativa = False
+
+tempo_tempestade = 0
+tempo_incendio = 0
+tempo_seca = 0
+
+raios = []
+fogo = []
+
+class Animal:
+    def __init__(self, gene):
+        self.gene = gene
+        self.x = random.randint(80, 1000)
+        self.y = random.randint(160, 820)
+        self.vx = random.uniform(-2, 2)
+        self.vy = random.uniform(-2, 2)
+        self.raio = 14
+
+    def mover(self):
+        self.x += self.vx
+        self.y += self.vy
+        if self.x < 60 or self.x > 1030: self.vx *= -1
+        if self.y < 150 or self.y > 840: self.vy *= -1
+
+    def desenhar(self):
+        cor = AZUL if self.gene == "A" else VERMELHO
+        
+        # Orelhas (Detalhe que estava faltando)
+        ctx.fillStyle = cor
+        ctx.beginPath()
+        ctx.arc(self.x - 7, self.y - 12, 5, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.beginPath()
+        ctx.arc(self.x + 7, self.y - 12, 5, 0, 2 * math.pi)
+        ctx.fill()
+
+        # Corpo Principal
+        ctx.beginPath()
+        ctx.arc(self.x, self.y, self.raio, 0, 2 * math.pi)
+        ctx.fill()
+        
+        # Olhos (Detalhe que estava faltando)
+        ctx.fillStyle = PRETO
+        ctx.beginPath()
+        ctx.arc(self.x - 4, self.y - 2, 2, 0, 2 * math.pi)
+        ctx.fill()
+        ctx.beginPath()
+        ctx.arc(self.x + 4, self.y - 2, 2, 0, 2 * math.pi)
+        ctx.fill()
+
+populacao = []
+for _ in range(POPULACAO_INICIAL // 2): populacao.append(Animal("A"))
+for _ in range(POPULACAO_INICIAL // 2): populacao.append(Animal("B"))
+
+def atualizar_graficos():
+    total = len(populacao)
+    if total == 0:
+        historico_azul.append(0)
+        historico_vermelho.append(0)
+        return
+    azul = sum(1 for animal in populacao if animal.gene == "A")
+    vermelho = sum(1 for animal in populacao if animal.gene == "B")
+    historico_azul.append(azul)
+    historico_vermelho.append(vermelho)
+    if len(historico_azul) > 300:
+        historico_azul.pop(0)
+        historico_vermelho.pop(0)
+
+def proxima_geracao():
+    global populacao, geracao
+    if len(populacao) == 0: return
+    nova_pop = []
+    for _ in range(POPULACAO_INICIAL):
+        pai = random.choice(populacao)
+        nova_pop.append(Animal(pai.gene))
+    populacao = nova_pop
+    geracao += 1
+    atualizar_graficos()
+
+def gargalo():
+    global populacao
+    if len(populacao) < 10: return
+    sobreviventes = max(5, len(populacao) // 8)
+    populacao = random.sample(populacao, sobreviventes)
+    atualizar_graficos()
+
+def fundador():
+    global populacao, geracao
+    if len(populacao) < 6: return
+    fundadores = random.sample(populacao, 6)
+    nova_pop = []
+    for _ in range(POPULACAO_INICIAL):
+        escolhido = random.choice(fundadores)
+        nova_pop.append(Animal(escolhido.gene))
+    populacao = nova_pop
+    geracao += 1
+    atualizar_graficos()
+
+def fluxo():
+    global populacao
+    for _ in range(15):
+        populacao.append(Animal(random.choice(["A", "B"])))
+    atualizar_graficos()
+
+def mutacao():
+    if len(populacao) == 0: return
+    individuo = random.choice(populacao)
+    individuo.gene = "B" if individuo.gene == "A" else "A"
+    atualizar_graficos()
+
+def iniciar_deriva(): global DERIVA_AUTOMATICA; DERIVA_AUTOMATICA = True
+def parar_deriva(): global DERIVA_AUTOMATICA; DERIVA_AUTOMATICA = False
+def tempestade(): global tempestade_ativa, tempo_tempestade; tempestade_ativa = True; tempo_tempestade = 600
+def incendio(): global incendio_ativo, tempo_incendio; incendio_ativo = True; tempo_incendio = 500
+def seca(): global seca_ativa, tempo_seca; seca_ativa = True; tempo_seca = 700
+
+def raio():
+    global populacao
+    if len(populacao) == 0: return
+    quantidade = min(len(populacao), random.randint(5, 20))
+    for _ in range(quantidade):
+        if len(populacao) > 0:
+            animal = random.choice(populacao)
+            raios.append((animal.x, animal.y))
+            populacao.remove(animal)
+    atualizar_graficos()
+
+class Botao:
+    def __init__(self, x, y, largura, altura, texto, acao):
+        self.x, self.y, self.largura, self.altura = x, y, largura, altura
+        self.texto = texto
+        self.acao = acao
+
+    def desenhar(self):
+        ctx.fillStyle = CINZA
+        ctx.beginPath()
+        ctx.roundRect(self.x, self.y, self.largura, self.altura, 14)
+        ctx.fill()
+        ctx.lineWidth = 2
+        ctx.strokeStyle = PRETO
+        ctx.stroke()
+        ctx.fillStyle = PRETO
+        ctx.font = "bold 18px Arial"
+        ctx.fillText(self.texto, self.x + 18, self.y + 32)
+
+    def clicar(self, px, py):
+        if self.x <= px <= self.x + self.largura and self.y <= py <= self.y + self.altura:
+            self.acao()
+
+botoes = [
+    Botao(1140, 300, 340, 50, "Próxima geração", proxima_geracao),
+    Botao(1140, 360, 340, 50, "Deriva automática", iniciar_deriva),
+    Botao(1140, 420, 340, 50, "Parar deriva", parar_deriva),
+    Botao(1140, 480, 340, 50, "Efeito gargalo", gargalo),
+    Botao(1140, 540, 340, 50, "Efeito fundador", fundador),
+    Botao(1140, 600, 340, 50, "Fluxo gênico", fluxo),
+    Botao(1140, 660, 340, 50, "Mutação", mutacao),
+    Botao(1140, 720, 340, 50, "Tempestade", tempestade),
+    Botao(1140, 780, 340, 50, "Incêndio florestal", incendio),
+    Botao(1140, 840, 340, 50, "Seca extrema", seca),
+]
+
+contador_ticks = 0
+
+def loop_principal():
+    global tempo_tempestade, tempestade_ativa, tempo_incendio, incendio_ativo, tempo_seca, seca_ativa, contador_ticks
+
+    # Cor de Fundo da Janela
+    if tempestade_ativa: ctx.fillStyle = "#464650"
+    elif seca_ativa: ctx.fillStyle = "#FFE6AA"
+    elif incendio_ativo: ctx.fillStyle = "#784628"
+    else: ctx.fillStyle = BRANCO
+    ctx.fillRect(0, 0, LARGURA, ALTURA)
+
+    # Área Verde da Floresta (Ecossistema)
+    ctx.fillStyle = VERDE
+    ctx.beginPath()
+    ctx.roundRect(40, 130, 1050, 760, 25)
+    ctx.fill()
+
+    # Lago
+    if not seca_ativa:
+        ctx.fillStyle = "#5AA0FF"
+        ctx.beginPath()
+        ctx.ellipse(405, 615, 125, 55, 0, 0, 2 * math.pi)
+        ctx.fill()
+
+    # Montanhas do Fundo
+    ctx.fillStyle = "#828282"
+    ctx.beginPath()
+    ctx.moveTo(650, 330)
+    ctx.lineTo(800, 120)
+    ctx.lineTo(950, 330)
+    ctx.fill()
+
+    ctx.fillStyle = "#A0A0A0"
+    ctx.beginPath()
+    ctx.moveTo(800, 360)
+    ctx.lineTo(960, 170)
+    ctx.lineTo(1080, 360)
+    ctx.fill()
+
+    # Painel Estatístico Lateral
+    ctx.fillStyle = "#F0F0F0"
+    ctx.beginPath()
+    ctx.roundRect(1120, 110, 390, 790, 22)
+    ctx.fill()
+    ctx.strokeStyle = PRETO
+    ctx.lineWidth = 2
+    ctx.stroke()
+
+    # Controle de tempo para a Deriva Automática
+    if DERIVA_AUTOMATICA:
+        contador_ticks += 1
+        if contador_ticks >= 54: # Controla os frames para bater com os 900ms
+            proxima_geracao()
+            contador_ticks = 0
+
+    # Processamento de Eventos Climáticos
+    if tempestade_ativa:
+        tempo_tempestade -= 1
+        ctx.strokeStyle = "#AEC8FF"
+        ctx.lineWidth = 2
+        for _ in range(30):
+            x = random.randint(40, 1090)
+            y = random.randint(130, 890)
+            ctx.beginPath()
+            ctx.moveTo(x, y)
+            ctx.lineTo(x - 6, y + 18)
+            ctx.stroke()
+        if random.randint(1, 40) == 1: raio()
+        ctx.strokeStyle = AMARELO
+        ctx.lineWidth = 6
+        for r in raios:
+            ctx.beginPath()
+            ctx.moveTo(r[0], 130)
+            ctx.lineTo(r[0], r[1])
+            ctx.stroke()
+        if tempo_tempestade <= 0:
+            tempestade_ativa = False
+            raios.clear()
+
+    if incendio_ativo:
+        tempo_incendio -= 1
+        for _ in range(5):
+            fogo.append((random.randint(60, 1030), random.randint(500, 840)))
+        if len(fogo) > 150: fogo.pop(0)
+        for chama in fogo:
+            ctx.fillStyle = LARANJA
+            ctx.beginPath()
+            ctx.arc(chama[0], chama[1], random.randint(8, 15), 0, 2 * math.pi)
+            ctx.fill()
+        if random.randint(1, 30) == 1 and len(populacao) > 0:
+            populacao.remove(random.choice(populacao))
+            atualizar_graficos()
+        if tempo_incendio <= 0:
+            incendio_ativo = False
+            fogo.clear()
+
+    if seca_ativa:
+        tempo_seca -= 1
+        if random.randint(1, 45) == 1 and len(populacao) > 0:
+            populacao.remove(random.choice(populacao))
+            atualizar_graficos()
+        if tempo_seca <= 0: seca_ativa = False
+
+    # Desenhar a Fauna (Animais)
+    for animal in populacao:
+        animal.mover()
+        animal.desenhar()
+
+    # Atualização das Variáveis Estatísticas
+    total = len(populacao)
+    azul = sum(1 for a in populacao if a.gene == "A")
+    vermelho = sum(1 for a in populacao if a.gene == "B")
+    freq_a = (azul / total * 100) if total > 0 else 0
+    freq_b = (vermelho / total * 100) if total > 0 else 0
+
+    # Textos do Painel Lateral
+    ctx.fillStyle = PRETO
+    ctx.font = "bold 23px Arial"
+    ctx.fillText(f"Geração: {geracao}", 1150, 150)
+    ctx.fillText(f"População total: {total}", 1150, 190)
+    ctx.fillText(f"Alelo A (azul): {freq_a:.1f}%", 1150, 230)
+    ctx.fillText(f"Alelo B (vermelho): {freq_b:.1f}%", 1150, 270)
+
+    # Renderizar Gráfico de Linhas Histórico
+    ctx.fillStyle = BRANCO
+    ctx.beginPath()
+    ctx.roundRect(1160, 310, 300, 90, 12)
+    ctx.fill()
+    
+    # Desenhar linhas do gráfico
+    for i in range(1, len(historico_azul)):
+        # Linha Azul
+        ctx.strokeStyle = AZUL
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.moveTo(1170 + i - 1, 390 - (historico_azul[i-1] * 0.8))
+        ctx.lineTo(1170 + i, 390 - (historico_azul[i] * 0.8))
+        ctx.stroke()
+        
+        # Linha Vermelha
+        ctx.strokeStyle = VERMELHO
+        ctx.beginPath()
+        ctx.moveTo(1170 + i - 1, 390 - (historico_vermelho[i-1] * 0.8))
+        ctx.lineTo(1170 + i, 390 - (historico_vermelho[i] * 0.8))
+        ctx.stroke()
+
+    # Desenhar os botões de controle
+    for botao in botoes:
+        botao.desenhar()
+
+    # Recomeça o ciclo de animação (Substituto do clock.tick)
+    window.requestAnimationFrame(loop_principal)
+
+# Sistema de cliques nos botões da página
+def ao_clicar(evento):
+    rect = canvas.getBoundingClientRect()
+    x = evento.clientX - rect.left
+    y = evento.clientY - rect.top
+    for botao in botoes:
+        botao.clicar(x, y)
+
+canvas.bind("click", ao_clicar)
+
+# Iniciar o simulador
+atualizar_graficos()
+window.requestAnimationFrame(loop_principal)
+    </script>
+</body>
+</html>
